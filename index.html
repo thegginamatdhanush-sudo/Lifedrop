@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>LifeDrop – Blood Donation</title>
+<style>
+:root{--bg:#fff7f7;--card:#fff;--tx:#2a1618;--mu:#7a5f62;--ac:#c62839;--ac2:#fde4e7;--bd:#f0d3d6;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1a1112;--card:#261a1c;--tx:#f6e9ea;--mu:#b99ea1;--ac:#ef5566;--ac2:#3b1f23;--bd:#3d2a2d;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#1a1112;--card:#261a1c;--tx:#f6e9ea;--mu:#b99ea1;--ac:#ef5566;--ac2:#3b1f23;--bd:#3d2a2d;color-scheme:dark}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.45 system-ui,-apple-system,Roboto,sans-serif;padding-bottom:76px}
+header{padding:18px 16px 8px}h1{margin:0;font-size:22px;color:var(--ac)}header p{margin:2px 0 0;color:var(--mu);font-size:14px}
+main{padding:8px 16px;max-width:560px;margin:auto}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px;margin:10px 0}
+.row{display:flex;gap:10px;align-items:center}.grow{flex:1;min-width:0}
+.bg{width:48px;height:48px;border-radius:50%;background:var(--ac);color:#fff;display:grid;place-items:center;font-weight:700;flex:none}
+.mu{color:var(--mu);font-size:14px}.tag{font-size:12px;background:var(--ac2);color:var(--ac);border-radius:99px;padding:2px 8px}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:4px 0 8px}
+.chip{flex:none;border:1px solid var(--bd);background:var(--card);color:var(--tx);border-radius:99px;padding:6px 14px;font:inherit}
+.chip.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+input,select,textarea{width:100%;padding:11px;border:1px solid var(--bd);border-radius:10px;background:var(--card);color:var(--tx);font:inherit;margin:4px 0 10px}
+label{font-size:14px;color:var(--mu)}
+.btn{display:inline-block;background:var(--ac);color:#fff;border:0;border-radius:10px;padding:10px 16px;font:inherit;text-decoration:none;cursor:pointer}
+.btn.s{padding:7px 12px;font-size:14px}.btn.o{background:var(--ac2);color:var(--ac)}.full{width:100%}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--bd);padding-bottom:env(safe-area-inset-bottom,0px)}
+nav button{flex:1;border:0;background:none;color:var(--mu);padding:10px 0;font:inherit;font-size:13px}
+nav button.on{color:var(--ac);font-weight:700}nav span{display:block;font-size:20px}
+.ok{color:#198754}.no{color:var(--ac)}.hide{display:none}
+table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-bottom:1px solid var(--bd);padding:6px;text-align:center}
+</style></head><body>
+<header><h1>🩸 LifeDrop</h1><p>Find donors. Request blood. Save lives.</p></header>
+<main id="app"></main>
+<nav id="nav"></nav>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getAuth,signInAnonymously,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getFirestore,collection,addDoc,deleteDoc,doc,onSnapshot,orderBy,query as fq,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+// PASTE YOUR FIREBASE CONFIG HERE (Project settings > Your apps > Web app)
+const firebaseConfig={apiKey:"YOUR_API_KEY",authDomain:"YOUR_PROJECT.firebaseapp.com",projectId:"YOUR_PROJECT",appId:"YOUR_APP_ID"};
+const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app);
+let uid=null;
+const G=["A+","A-","B+","B-","AB+","AB-","O+","O-"];
+const CAN={"O-":G,"O+":["O+","A+","B+","AB+"],"A-":["A-","A+","AB-","AB+"],"A+":["A+","AB+"],"B-":["B-","B+","AB-","AB+"],"B+":["B+","AB+"],"AB-":["AB-","AB+"],"AB+":["AB+"]};
+const day=86400000,iso=d=>new Date(d).toISOString().slice(0,10);
+let S={donors:[],reqs:[]};
+let tab="find",fg="All",q="",msg="";
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const eligible=d=>!d.last||(Date.now()-new Date(d.last))/day>=90;
+const left=d=>Math.ceil(90-(Date.now()-new Date(d.last))/day);
+const act=p=>p?`<a class="btn s" href="tel:${esc(p)}">Call</a> <a class="btn s o" href="https://wa.me/${esc(p.replace(/\D/g,""))}">WhatsApp</a>`:`<span class="mu">No phone (demo)</span>`;
+const chips=()=>`<div class="chips">${["All",...G].map(g=>`<button class="chip ${fg===g?"on":""}" onclick="setFg('${g}')">${g}</button>`).join("")}</div>`;
+function find(){
+ const l=S.donors.filter(d=>(fg==="All"||d.group===fg)&&(d.name+d.city).toLowerCase().includes(q.toLowerCase()));
+ return `<input placeholder="Search name or city" value="${esc(q)}" oninput="setQ(this.value)" id="qi">${chips()}`+
+ (l.map(d=>`<div class="card"><div class="row"><div class="bg">${d.group}</div><div class="grow"><b>${esc(d.name)}</b><div class="mu">${esc(d.city)} · ${eligible(d)?'<span class="ok">Available now</span>':`<span class="no">Eligible in ${left(d)} days</span>`}</div></div></div><div class="row" style="margin-top:10px">${act(d.phone)}</div></div>`).join("")||`<p class="mu">No donors match. Try another group or city.</p>`);
+}
+function reqs(){
+ return `<div class="card"><b>Post a blood request</b>
+ <form onsubmit="return false"></form>
+ <label>Patient name</label><input id="rp"><label>Blood group</label><select id="rg">${G.map(g=>`<option>${g}</option>`).join("")}</select>
+ <label>Units needed</label><input id="ru" type="number" min="1" value="1"><label>Hospital</label><input id="rh"><label>City</label><input id="rc"><label>Contact phone</label><input id="rt" type="tel"><label><input id="rx" type="checkbox" style="width:auto;margin-right:6px">Urgent</label><br><br>
+ <button class="btn full" onclick="addReq()">Post request</button><p class="${msg?'ok':'hide'}">${msg}</p></div>`+
+ S.reqs.map(r=>{const m=S.donors.filter(d=>CAN[d.group].includes(r.group)&&eligible(d)&&(!r.city||d.city.toLowerCase()===r.city.toLowerCase())).length;
+ return `<div class="card"><div class="row"><div class="bg">${r.group}</div><div class="grow"><b>${esc(r.patient)}</b> ${r.urgent?'<span class="tag">Urgent</span>':''}<div class="mu">${r.units} unit(s) · ${esc(r.hospital)}, ${esc(r.city)}</div><div class="mu">${m} compatible donor(s) available nearby</div></div></div><div class="row" style="margin-top:10px">${act(r.phone)} ${r.uid===uid?`<button class="btn s o" onclick="delReq('${r.id}')">Close</button>`:''}</div></div>`}).join("");
+}
+function reg(){
+ return `<div class="card"><b>Become a donor</b><br><label>Full name</label><input id="dn"><label>Blood group</label><select id="dg">${G.map(g=>`<option>${g}</option>`).join("")}</select>
+ <label>City</label><input id="dc"><label>Phone</label><input id="dp" type="tel"><label>Last donated (optional)</label><input id="dl" type="date">
+ <button class="btn full" onclick="addDonor()">Register</button><p class="${msg?'ok':'hide'}">${msg}</p></div>
+ <p class="mu">Your phone is shown only inside this app's donor list. Whole-blood donors should wait at least 90 days between donations. You must be healthy, 18–65, and above 45 kg.</p>`;
+}
+function info(){
+ return `<div class="card"><b>Who can receive from whom</b><div style="overflow-x:auto"><table><tr><th>Donor</th><th>Can give to</th></tr>${G.map(g=>`<tr><td><b>${g}</b></td><td>${CAN[g].join(", ")}</td></tr>`).join("")}</table></div></div>
+ <div class="card"><b>Before you donate</b><p class="mu">Eat a meal, drink water, sleep well, and carry an ID. Avoid donating if you have a fever, are on antibiotics, or had a tattoo or surgery recently. Always confirm eligibility with the blood bank or hospital.</p></div>
+ <div class="card"><b>Emergency</b><p class="mu">In India call 102 or 108 for an ambulance. For blood banks, contact the nearest hospital or the e-RaktKosh service.</p></div>`;
+}
+async function addDonor(){const v=i=>document.getElementById(i).value.trim();if(!v("dn")||!v("dc")){return flash("Please enter name and city")}
+ try{await addDoc(collection(db,"donors"),{name:v("dn"),group:v("dg"),city:v("dc"),phone:v("dp"),last:v("dl"),uid,at:serverTimestamp()});msg="You're registered. Thank you!";tab="find";fg="All";draw()}catch(e){flash("Could not save. Check connection.")}}
+async function addReq(){const v=i=>document.getElementById(i).value.trim();if(!v("rp")||!v("rh")){return flash("Please enter patient and hospital")}
+ try{await addDoc(collection(db,"requests"),{patient:v("rp"),group:v("rg"),units:Number(v("ru"))||1,hospital:v("rh"),city:v("rc"),phone:v("rt"),urgent:document.getElementById("rx").checked,uid,at:serverTimestamp()});msg="Request posted";draw()}catch(e){flash("Could not save. Check connection.")}}
+async function delReq(id){try{await deleteDoc(doc(db,"requests",id))}catch(e){}}
+const setFg=g=>{fg=g;draw()},setTab=k=>{tab=k;msg="";draw()},setQ=v=>{q=v;draw(1)};
+function flash(t){msg=t;draw()}
+const T=[["find","🔍","Donors"],["reqs","🆘","Requests"],["reg","➕","Donate"],["info","ℹ️","Info"]];
+function draw(keep){document.getElementById("app").innerHTML={find,reqs,reg,info}[tab]();
+ document.getElementById("nav").innerHTML=T.map(([k,i,n])=>`<button class="${tab===k?"on":""}" onclick="setTab('${k}')"><span>${i}</span>${n}</button>`).join("");
+ if(keep){const e=document.getElementById("qi");e.focus();e.setSelectionRange(q.length,q.length)}}
+draw();
+Object.assign(window,{addDonor,addReq,delReq,setFg,setTab,setQ});
+onAuthStateChanged(auth,u=>{uid=u&&u.uid;draw()});
+signInAnonymously(auth).catch(()=>{});
+onSnapshot(fq(collection(db,"donors"),orderBy("at","desc")),x=>{S.donors=x.docs.map(d=>({id:d.id,...d.data()}));draw(document.activeElement&&document.activeElement.id==="qi")});
+onSnapshot(fq(collection(db,"requests"),orderBy("at","desc")),x=>{S.reqs=x.docs.map(d=>({id:d.id,...d.data()}));if(tab==="reqs"&&document.activeElement.tagName!=="INPUT")draw()});
+</script></body></html>
