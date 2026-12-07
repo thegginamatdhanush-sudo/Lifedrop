@@ -35,7 +35,7 @@ import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase
 import {getAuth,signInAnonymously,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {getFirestore,collection,addDoc,deleteDoc,doc,onSnapshot,orderBy,query as fq,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // PASTE YOUR FIREBASE CONFIG HERE (Project settings > Your apps > Web app)
-const firebaseConfig={apiKey:"YOUR_API_KEY",authDomain:"YOUR_PROJECT.firebaseapp.com",projectId:"YOUR_PROJECT",appId:"YOUR_APP_ID"};
+const firebaseConfig={apiKey:"AIzaSyDphkVSokbsvYzJAZTsC1s_b7Wn_H6ibNU",authDomain:"lifedrop-5a01a.firebaseapp.com",projectId:"lifedrop-5a01a",storageBucket:"lifedrop-5a01a.firebasestorage.app",messagingSenderId:"863339544482",appId:"1:863339544482:web:94be3de61127ec84e1fcfb"};
 const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app);
 let uid=null;
 const G=["A+","A-","B+","B-","AB+","AB-","O+","O-"];
@@ -74,10 +74,10 @@ function info(){
  <div class="card"><b>Emergency</b><p class="mu">In India call 102 or 108 for an ambulance. For blood banks, contact the nearest hospital or the e-RaktKosh service.</p></div>`;
 }
 async function addDonor(){const v=i=>document.getElementById(i).value.trim();if(!v("dn")||!v("dc")){return flash("Please enter name and city")}
- try{await addDoc(collection(db,"donors"),{name:v("dn"),group:v("dg"),city:v("dc"),phone:v("dp"),last:v("dl"),uid,at:serverTimestamp()});msg="You're registered. Thank you!";tab="find";fg="All";draw()}catch(e){flash("Could not save. Check connection.")}}
+ try{await addDoc(collection(db,"donors"),{name:v("dn"),group:v("dg"),city:v("dc"),phone:v("dp"),last:v("dl"),uid,at:serverTimestamp()});msg="You're registered. Thank you!";tab="find";fg="All";draw()}catch(e){flash("Could not save: "+(e.code||e.message))}}
 async function addReq(){const v=i=>document.getElementById(i).value.trim();if(!v("rp")||!v("rh")){return flash("Please enter patient and hospital")}
- try{await addDoc(collection(db,"requests"),{patient:v("rp"),group:v("rg"),units:Number(v("ru"))||1,hospital:v("rh"),city:v("rc"),phone:v("rt"),urgent:document.getElementById("rx").checked,uid,at:serverTimestamp()});msg="Request posted";draw()}catch(e){flash("Could not save. Check connection.")}}
-async function delReq(id){try{await deleteDoc(doc(db,"requests",id))}catch(e){}}
+ try{await addDoc(collection(db,"requests"),{patient:v("rp"),group:v("rg"),units:Number(v("ru"))||1,hospital:v("rh"),city:v("rc"),phone:v("rt"),urgent:document.getElementById("rx").checked,uid,at:serverTimestamp()});msg="Request posted";draw()}catch(e){flash("Could not save: "+(e.code||e.message))}}
+async function delReq(id){try{await deleteDoc(doc(db,"requests",id))}catch(e){flash("Delete failed: "+(e.code||e.message))}}
 const setFg=g=>{fg=g;draw()},setTab=k=>{tab=k;msg="";draw()},setQ=v=>{q=v;draw(1)};
 function flash(t){msg=t;draw()}
 const T=[["find","🔍","Donors"],["reqs","🆘","Requests"],["reg","➕","Donate"],["info","ℹ️","Info"]];
@@ -86,8 +86,8 @@ function draw(keep){document.getElementById("app").innerHTML={find,reqs,reg,info
  if(keep){const e=document.getElementById("qi");e.focus();e.setSelectionRange(q.length,q.length)}}
 draw();
 Object.assign(window,{addDonor,addReq,delReq,setFg,setTab,setQ});
-onAuthStateChanged(auth,u=>{uid=u&&u.uid;draw()});
-signInAnonymously(auth).catch(()=>{});
+onAuthStateChanged(auth,u=>{uid=u&&u.uid;if(u)document.querySelector("header p").textContent="Connected ✓";draw()});
+signInAnonymously(auth).catch(e=>{document.querySelector("header p").textContent="Sign-in error: "+(e.code||e.message)});
 onSnapshot(fq(collection(db,"donors"),orderBy("at","desc")),x=>{S.donors=x.docs.map(d=>({id:d.id,...d.data()}));draw(document.activeElement&&document.activeElement.id==="qi")});
 onSnapshot(fq(collection(db,"requests"),orderBy("at","desc")),x=>{S.reqs=x.docs.map(d=>({id:d.id,...d.data()}));if(tab==="reqs"&&document.activeElement.tagName!=="INPUT")draw()});
 </script></body></html>
